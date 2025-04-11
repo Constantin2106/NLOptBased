@@ -1,0 +1,34 @@
+﻿<Window x:Class="MPCBased.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:MPCBased"
+        mc:Ignorable="d"
+        Title="MainWindow" Height="900" Width="900" Top="100" Left="200">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Column="0" Grid.Row="0" Text="Input Data:" Margin="10" FontSize="16"/>
+        <TextBox Grid.Column="0" Grid.Row="1" Margin="10" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+        <TextBlock Grid.Column="1" Grid.Row="0" Text="Output Data:" Margin="10" FontSize="16"/>
+        <TextBox Name="outputData"
+                 Grid.Column="1" Grid.Row="1" Grid.ColumnSpan="2"
+                 Margin="10" TextWrapping="Wrap" 
+                 AcceptsReturn="True" 
+                 VerticalScrollBarVisibility="Auto"/>
+        <Button Name="RunButton"
+                Grid.Column="2" Grid.RowSpan="2"
+                Content="Run Optimization"
+                VerticalAlignment="Top"
+                Margin="10"
+                Click="RunOptimization_Click"/>
+    </Grid>
+</Window>
