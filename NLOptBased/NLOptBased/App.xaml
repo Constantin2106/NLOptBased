@@ -1,7 +1,7 @@
-﻿<Application x:Class="MPCBased.App"
+﻿<Application x:Class="NLOptBased.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:MPCBased"
+             xmlns:local="clr-namespace:NLOptBased"
              StartupUri="UI/MainWindow.xaml">
     <Application.Resources>
          

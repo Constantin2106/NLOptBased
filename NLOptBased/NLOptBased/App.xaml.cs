@@ -2,7 +2,7 @@
 using System.Data;
 using System.Windows;
 
-namespace MPCBased
+namespace NLOptBased
 {
     /// <summary>
     /// Interaction logic for App.xaml

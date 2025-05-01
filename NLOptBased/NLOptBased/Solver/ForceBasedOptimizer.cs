@@ -6,9 +6,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
-using MPCBased.Model;
+using NLOptBased.Model;
 
-namespace MPCBased.Solver
+namespace NLOptBased.Solver
 {
     internal class ForceBasedOptimizer
     {

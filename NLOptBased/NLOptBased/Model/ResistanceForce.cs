@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace MPCBased.Model
+namespace NLOptBased.Model
 {
     internal class ResistanceForce
     {
