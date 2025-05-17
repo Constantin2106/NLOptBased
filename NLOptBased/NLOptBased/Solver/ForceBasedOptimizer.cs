@@ -23,14 +23,14 @@ namespace NLOptBased.Solver
 
         public const double deltaS = 100.0;    // m
         public const double m = 50;            // t
-        public const double tolerance = 1e-6;
+        public const double tolerance = 1e-3;
 
-        public const double Vmin = 0.0;
-        public const double Vmax = 25.0;
+        public const double Vmin = 0.5;
+        public const double Vmax = 24.5;
         public const double Vavg = (Vmin + Vmax) / 2.0;
-        public const double Vstart = 0.5;
-        public const double Vend = 0.5;
-        public const double Vinitial = Vavg;
+        public const double Vstart = Vmin;
+        public const double Vend = Vmin;
+        public const double Vinitial = Vavg;// * 0.5;
         public const double Pmax = 400;            // kW
         public const double Pmin = -2.0 * Pmax;    // kW
         public const double Pidle = 0.05 * Pmax;   // kW 
@@ -41,14 +41,14 @@ namespace NLOptBased.Solver
     internal class ForceBasedOptimizer
     {
         // Required time - time spent moving at average speed; coefficient 1.2 considers the time it takes to start moving and stop
-        const double Tmax = (SourceData.deltaS * SourceData.N) / SourceData.Vavg * 1.5;
+        const double Tmax = 800;// (SourceData.deltaS * SourceData.N) / SourceData.Vavg * 1.5;
         const double dTmax = 0.02 * Tmax;
 
         // Cost weights
         const double c1 = 1.0;  // Penaltize if the energy is too large
-        const double c2 = 5.0;  // Penaltize if the time deviation is too large
-        const double c3 = 0;    // Penaltize if the force changes quickly
-        const double c4 = 0;    // Penaltize a braking force
+        const double c2 = 10.0;  // Penaltize if the time deviation is too large
+        const double c3 = 0.0;  // Penaltize if the force changes quickly
+        const double c4 = 0.0;  // Penaltize a braking force
 
         public static string[]? Run()
         {
@@ -86,7 +86,7 @@ namespace NLOptBased.Solver
 
                     // Speed constraint (Vmin <= v[i] <= Vmax)
                     opt.AddLessOrEqualZeroConstraint(x => VminLessSpeedAt(x[idx]), SourceData.tolerance);
-                    opt.AddLessOrEqualZeroConstraint(x => SpeedLessVmaxAt(x[idx]), SourceData.tolerance);
+                    opt.AddLessOrEqualZeroConstraint(x => SpeedLessVmaxAt(x[idx], idx), SourceData.tolerance);
 
                     // Power constraint (Pmin <= F[i] * v[i] <= Pmax)
                     opt.AddLessOrEqualZeroConstraint(x => PowerLimitAt(x[forceIdx + idx], x[idx]), SourceData.tolerance);
@@ -103,16 +103,17 @@ namespace NLOptBased.Solver
                 #region Initial optimization parameters
                 double[] parameters = Enumerable.Repeat(SourceData.Vinitial, SourceData.N + 1).ToArray();
                 // Set initial speed and force values
-                parameters[0] = SourceData.Vstart;
-                /*parameters[1] = Vstart * 5;
-                parameters[2] = Vstart * 10;
-                parameters[3] = Vstart * 20;
-                parameters[N - 3] = Vend * 20;
-                parameters[N - 2] = Vend * 10;
-                parameters[N - 1] = Vend * 5;*/
+                /*parameters[0] = SourceData.Vstart;
+                parameters[1] = SourceData.Vstart + 2;
+                parameters[2] = SourceData.Vstart + 3;
+                parameters[3] = SourceData.Vstart + 4;*/
+                /*parameters[SourceData.N - 3] = SourceData.Vend + 4;
+                parameters[SourceData.N - 2] = SourceData.Vend + 3;
+                parameters[SourceData.N - 1] = SourceData.Vend + 2;*/
                 parameters[SourceData.N] = SourceData.Vend;
-                double fAverage = SourceData.Pavg / SourceData.Vinitial;
-                parameters = parameters.Concat(Enumerable.Repeat(fAverage, SourceData.N + 1)).ToArray();
+                // TODO: The initial force values should be set as small as possible
+                double fInitial = SourceData.Pidle / SourceData.Vmax;
+                parameters = parameters.Concat(Enumerable.Repeat(fInitial, SourceData.N + 1)).ToArray();
                 #endregion
 
                 #region Run optimization
@@ -149,18 +150,21 @@ namespace NLOptBased.Solver
 
             double cost = 0.0;
             double totalTime = 0.0;
+            double totalPower = 0.0;
             double totalEnergy = 0.0;
             for (int k = 0; k <= SourceData.N; ++k)
             {
-                double vk = speed[k];
-                double vk1 = k < SourceData.N ? speed[k + 1] : vk;
+                double vk = k < SourceData.N ? speed[k] : speed[k - 1];
+                double vk1 = k < SourceData.N ? speed[k + 1] : speed[k];
                 double Fk = force[k];
                 double Fk1 = k < SourceData.N ? force[k + 1] : Fk;
+                
                 // Average power for this segment
                 double P = PowerAt(Fk, vk, Fk1, vk1);
+                totalPower += P;
 
                 double dt = TimeAt(vk, vk1);
-                totalTime += dt;
+                totalTime += k == 0 ? 0 : dt;
 
                 // Total fuel consumption
                 totalEnergy += EnergyAt(P, dt);
@@ -168,6 +172,7 @@ namespace NLOptBased.Solver
                 // Penalize if the force changes quickly
                 cost += c3 * (((Fk1 - Fk) * SourceData.deltaS / SourceData.N) * ((Fk1 - Fk) * SourceData.deltaS / SourceData.N));
 
+                // Penaltize braking mode
                 if (Fk < 0 && Fk1 < 0)
                     cost += -c4 * ((Fk + Fk1) / 2.0 * SourceData.deltaS / SourceData.N);
             }
@@ -179,7 +184,7 @@ namespace NLOptBased.Solver
             double deltaT = totalTime - Tmax;
             if (Math.Abs(deltaT - dTmax) > 0)
             {
-                double deltaE = EnergyAt(SourceData.Pavg, deltaT);
+                double deltaE = EnergyAt(/*SourceData.Pavg*/totalPower/SourceData.N, deltaT);
                 cost += c2 * ((deltaE / 1.0e3) * (deltaE / 1.0e3));
             }
 
@@ -190,16 +195,24 @@ namespace NLOptBased.Solver
                 SourceData.iteration[itterRow, 1] = $"{totalTime:F2}";
                 SourceData.iteration[itterRow, 2] = $"{(totalEnergy / 1.0e3):F2}";
 
-                Debug.WriteLine($"Iteration {SourceData.Iter}: Objective = {cost:F2} Time = {deltaT:F2} Energy = {(totalEnergy / 1.0e3):F2}");
+                Debug.WriteLine($"Iteration {SourceData.Iter}: Objective = {cost:F2} dTime = {deltaT:F2} Energy = {(totalEnergy / 1.0e3):F2}");
             }
             SourceData.Iter++;
 
             return cost;
         }
 
-        static double SpeedLessVmaxAt(double v)
+        static double SpeedLessVmaxAt(double v, int idx)
         {
-            return v - SourceData.Vmax;
+            if (idx > 2 && idx < SourceData.N - 2)
+                return v - SourceData.Vmax;
+            
+            if (idx == 0 || idx == SourceData.N)
+                return v - SourceData.Vmin;
+            if (idx == 1 || idx == SourceData.N - 1)
+                return v - (SourceData.Vmin + 2);
+
+            return v - (SourceData.Vmin + 4);
         }
         static double VminLessSpeedAt(double v)
         {
@@ -249,9 +262,9 @@ namespace NLOptBased.Solver
             return P * dt; // Energy consumption for this segment
         }
 
-        public static double TimeAt(double vk, double vk1)
+        public static double TimeAt(double startV, double endV)
         {
-            return (2.0 * SourceData.deltaS) / (vk + vk1);
+            return (2.0 * SourceData.deltaS) / (startV + endV);
         }
     }
 }

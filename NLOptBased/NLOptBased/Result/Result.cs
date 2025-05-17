@@ -9,6 +9,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
+using NLOptBased.Model;
+using NLOptBased.Solver;
+
 
 namespace NLOptBased.Result
 {
@@ -65,32 +68,32 @@ namespace NLOptBased.Result
 
             for (int k = 0; k <= N; ++k)
             {
-                double vk = speed[k];
-                double vk1 = k < N ? speed[k + 1] : vk;
+                double vk = k < N ? speed[k] : speed[k - 1];
+                double vk1 = k < N ? speed[k + 1] : speed[k];
                 double Fk = force[k];
                 double Fk1 = k < N ? force[k + 1] : Fk;
 
                 // Average resistance force
                 //double Rk = (ForceBasedOptimizer.Resistance((vk + vk1) / 2.0) + (ForceBasedOptimizer.Resistance(vk) + ForceBasedOptimizer.Resistance(vk1)) / 2.0) / 2.0;
-                double Rk = Model.ExternalForce.Resistance(vk);
+                double Rk = ExternalForce.Resistance(vk);
                 // Average power for this segment
-                double P = Solver.ForceBasedOptimizer.PowerAt(Fk, vk, Fk1, vk1);
+                double P = ForceBasedOptimizer.PowerAt(Fk, vk, Fk1, vk1);
 
-                double dt = Solver.ForceBasedOptimizer.TimeAt(vk, vk1);
-                totalTime += dt;
-
-                double E = Solver.ForceBasedOptimizer.EnergyAt(P, dt);
+                double dt = ForceBasedOptimizer.TimeAt(vk, vk1);
+                totalTime += k == 0 ? 0 : dt;
+                
+                double E = ForceBasedOptimizer.EnergyAt(P, dt);
                 totalEnergy += E;
 
                 // Distance calculation
                 double distance = k * deltaS;
-                output[k + 1] = $"{distance,13:F0}  {totalTime,15:F0}  {vk,16:F1}  {Fk,18:F3}  {Rk,13:F3}  {P,18:F1}  {totalEnergy,12:F0}";
+                output[k + 1] = $"{distance,13:F0}  {totalTime,15:F0}  {speed[k],16:F1}  {Fk,18:F3}  {Rk,13:F3}  {P,18:F1}  {totalEnergy,12:F0}";
 
                 dataList.Add(new List<string>(dataListColumns)
                 { 
                     $"{distance:F0}",        // m
                     $"{totalTime:F0}",       // s
-                    $"{vk:F1}",              // m/s
+                    $"{speed[k]:F1}",        // m/s
                     $"{Fk:F3}",              // kN
                     $"{Rk:F3}",              // kN
                     $"{P:F1}",               // kW
