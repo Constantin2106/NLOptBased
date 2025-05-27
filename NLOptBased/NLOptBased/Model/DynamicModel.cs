@@ -10,8 +10,13 @@ namespace NLOptBased.Model
 {
     internal class DynamicModel
     {
-        public static double VelocityResidual(double[] parameters, int k)
+        // Dynamics train model based on Newton's second law v[i+1] = SQRT(v[i]^2 + 2 * a[i] * dS)
+        public static double Model(double[] parameters, int k)
         {
+            if (k == SourceData.N)
+                // It's impossible to calculate (predict) the speed after the end point
+                return 0;
+
             double[] speed = parameters.Take(SourceData.N + 1).ToArray();
             double[] force = parameters.Skip(SourceData.N + 1).Take(SourceData.N + 1).ToArray();
 
@@ -27,8 +32,6 @@ namespace NLOptBased.Model
             //double expected_vk1 = Math.Sqrt(Math.Max(vk * vk + 2.0 * deltaS * aAverage, 0));  // To prevent negative values
             double expected_vk1 = Math.Sqrt(Math.Abs(vk * vk + 2.0 * SourceData.deltaS * aAverage));       // To prevent negative values
             double residual = vk1 - expected_vk1;
-            //double exp_vk1_square = vk * vk + 2.0 * deltaS * aAverage;
-            //double residual = vk1 * vk1 - exp_vk1_square;
 
             //double aAverage = (Fk - Rk) / m;
             //double deltaT = deltaS / ((vk + vk1) / 2.0);

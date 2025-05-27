@@ -66,27 +66,32 @@ namespace NLOptBased.Result
 
             output[0] = $"{"Distance [m]",12}  {"Time [s]",12}  {"Speed [m/s]",10}  {"Force [kN]",11}  {"Resistance [kN]",11}  {"Power [kW]",11}  {"Energy [kJ]",11}";
 
+            double prevDt = 0.0; // Time step at the previous segment, used to calculate total time correctly
+            double prevDe = 0.0;// Energy at the previous segment, used to calculate total energy correctly
             for (int k = 0; k <= N; ++k)
             {
                 double vk = k < N ? speed[k] : speed[k - 1];
                 double vk1 = k < N ? speed[k + 1] : speed[k];
+                
+                // Distance 
+                double distance = deltaS * k;
+                // Total time
+                totalTime += prevDt;
+                // Tractive/Bracking force
                 double Fk = force[k];
-                double Fk1 = k < N ? force[k + 1] : Fk;
-
-                // Average resistance force
+                // Resistance force
                 //double Rk = (ForceBasedOptimizer.Resistance((vk + vk1) / 2.0) + (ForceBasedOptimizer.Resistance(vk) + ForceBasedOptimizer.Resistance(vk1)) / 2.0) / 2.0;
                 double Rk = ExternalForce.Resistance(vk);
-                // Average power for this segment
-                double P = ForceBasedOptimizer.PowerAt(Fk, vk, Fk1, vk1);
-
-                double dt = ForceBasedOptimizer.TimeAt(vk, vk1);
-                totalTime += k == 0 ? 0 : dt;
+                // Power
+                double P = ForceBasedOptimizer.Power(Fk, vk);
                 
-                double E = ForceBasedOptimizer.EnergyAt(P, dt);
-                totalEnergy += E;
+                // Time interval
+                double dt = ForceBasedOptimizer.TimeAt(vk, vk1);
+                prevDt = dt;
+                // Total fule consumption (energy)
+                totalEnergy += prevDe;
+                prevDe = ForceBasedOptimizer.EnergyAt(P, dt);
 
-                // Distance calculation
-                double distance = k * deltaS;
                 output[k + 1] = $"{distance,13:F0}  {totalTime,15:F0}  {speed[k],16:F1}  {Fk,18:F3}  {Rk,13:F3}  {P,18:F1}  {totalEnergy,12:F0}";
 
                 dataList.Add(new List<string>(dataListColumns)
