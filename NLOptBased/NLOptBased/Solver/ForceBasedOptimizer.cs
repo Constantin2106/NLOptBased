@@ -36,17 +36,25 @@ namespace NLOptBased.Solver
         public const double Vavg = (Vmin + Vmax) / 2.0;
         public const double Vstart = Vmin;
         public const double Vend = Vmin;
-        public const double Vinitial = Vmin;
 
-        public const double Pmax = 400;            // kW
-        public const double Pmin = -2.0 * Pmax;    // kW
-        public const double Pidle = 0.02 * Pmax;   // kW 
-        public const double Pavg = Pmax / 2;       // kW
-        public const double Fthreshold = 1.5;      // kN
+        public const double Pmax = 400;                 // kW
+        public const double Pmin = -2.0 * Pmax;         // kW
+        public const double Pidle = 0.02 * Pmax;        // kW 
+        public const double Pavg = (Pmax - Pidle) / 2;  // kW
+        public const double Fthreshold = 1.5;           // kN
 
         // Required time - time spent moving at average speed; coefficient 1.2 considers the time it takes to start moving and stop
-        public const double Tmax = 600;// (SourceData.deltaS * SourceData.N) / SourceData.Vavg * 1.5;
+        public const double Tmax = 650;
         public const double dTmax = 0.02 * Tmax;
+
+        // Initial state
+        public const double Distance = deltaS * N;              // m
+        public const double averageSpeed = Distance / Tmax;     // Average speed based on the total distance and required time
+        public const double correctedSpeed = 1.5 * averageSpeed;
+        public const double Vinitial = correctedSpeed < Vmax    // Initial speed value based on the total distance and required time
+            ? correctedSpeed 
+            : Vmax;
+        public const double Finitial = Pmax / Vavg;             // Initial force value
     }
 
     internal class ForceBasedOptimizer
@@ -59,9 +67,11 @@ namespace NLOptBased.Solver
 
         static double lambda = 0.5;
 
+        static NLoptSolver? optimizer = null;
+
         public static string[]? Run()
         {
-            NLoptSolver? optimizer = null;
+
             try
             {
                 uint dim = 2 * (SourceData.N + 1); // [v0..vN, F0..FN]
@@ -114,9 +124,7 @@ namespace NLOptBased.Solver
                 // Set initial speed and force values
                 parameters[0] = SourceData.Vstart;
                 parameters[SourceData.N] = SourceData.Vend;
-                // TODO: The initial force values should be set as small as possible
-                double fInitial = SourceData.Pidle / SourceData.Vmax;
-                parameters = parameters.Concat(Enumerable.Repeat(fInitial, SourceData.N + 1)).ToArray();
+                parameters = parameters.Concat(Enumerable.Repeat(SourceData.Finitial, SourceData.N + 1)).ToArray();
                 #endregion
 
                 #region Run optimization
@@ -171,14 +179,17 @@ namespace NLOptBased.Solver
                 double Fk = force[k];
                 double Fk1 = force[k + 1];
 
+                // Time spent on this segment
+                double dt = TimeAt(vk, vk1);
+
                 // Average power for this segment
                 double P = PowerAt(Fk, vk, Fk1, vk1);
+
+                // Total power
                 totalPower += P;
-
-                double dt = TimeAt(vk, vk1);
-                totalTime += TimeAt(vk, vk1);
-
-                // Total fuel consumption (energy
+                // Total time
+                totalTime += dt;
+                // Total fuel consumption (energy)
                 totalEnergy += EnergyAt(P, dt);
 
                 // Penalize if the force changes quickly
@@ -197,9 +208,11 @@ namespace NLOptBased.Solver
             double timeCost = EnergyAt(totalPower / SourceData.N, deltaT);
 
             // Total cost
-            cost = lambda * energyCost + (1.0 - lambda) * timeCost;
-            // Next lambda
-            lambda = deltaT > 0 ? lambda / 2 : (1.0 - lambda) / 2;
+            cost = deltaT * deltaT;
+            //cost = c1 * energyCost + c2 * timeCost;
+            //cost = lambda * energyCost + (1.0 - lambda) * timeCost;
+            //// Next lambda
+            //lambda = deltaT > 0 ? lambda / 2 : (1.0 - lambda) / 2;
 
             if (SourceData.Iter % SourceData.IterStep == 0)
             {
@@ -212,10 +225,11 @@ namespace NLOptBased.Solver
             }
             SourceData.Iter++;
 
-            if (Math.Abs(deltaT) < SourceData.dTmax)
-            {
-                throw new StopOptimizationException("The total time is close to the required time.");
-            }
+            //if (Math.Abs(deltaT) < SourceData.dTmax)
+            //{
+            //    optimizer?.ForceStop();
+            //    //throw new StopOptimizationException("The total time is close to the required time.");
+            //}
 
             return cost;
         }
@@ -246,8 +260,9 @@ namespace NLOptBased.Solver
 
         static double ForceChangingAt(double fk1, double fk, int distanceIdx)
         {
-            if (distanceIdx == 0)
-                return fk - 20;
+            // To avoid the large force at the start point
+            //if (distanceIdx == 0)
+            //    return fk - 20;
 
             if ((fk1 > 0 && fk > 0) && fk1 < fk)
                 // Decreasing tractive force -> any rate
@@ -262,10 +277,8 @@ namespace NLOptBased.Solver
 
         public static double PowerAt(double Fk, double vk, double Fk1, double vk1)
         {
-            // Total power at the beginning and end of the segment
-            double Pk = Power(Fk, vk);
-            double Pk1 = Power(Fk1, vk1);
-            return (Pk + Pk1) / 2.0; // Average power for this segment;
+            // Average total power for this segment;
+            return (Power(Fk, vk) + Power(Fk1, vk1)) / 2.0;
         }
 
         public static double EnergyAt(double P, double dt)

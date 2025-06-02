@@ -131,7 +131,7 @@ namespace NLOptBased.Result
             dataList.Add(new List<string>(dataListColumns) { "Max speed", $"{maxSpeed:F2}" });
 
             // Save data to Excel file
-            string filePath = "Results-0.xlsx";
+            string filePath = "Results-E-T.xlsx";
             string sheetName = $"T {Tmax:F0}s";
             Results.SaveAsExcelFile(filePath, sheetName, dataList);
 
